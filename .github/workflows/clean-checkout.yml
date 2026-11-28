@@ -74,6 +74,7 @@ jobs:
             datamodule.load_dataset=True datamodule.save_dataset=False \
             "ckpt_path=$smoke/joint/checkpoints/last.ckpt" "hydra.run.dir=$smoke/evaluation" \
             | tee "$smoke/evaluation.log"
-          grep -q 'Permutation_Disentanglement' "$smoke/evaluation.log"
+          grep -q 'Permutation Disentanglement' "$smoke/evaluation.log"
+          grep -q 'Linear_Disentanglement' "$smoke/evaluation.log"
           grep -q 'test_reconstruction_loss' "$smoke/evaluation.log"
           sha256sum --check "$smoke/joint.sha256"
