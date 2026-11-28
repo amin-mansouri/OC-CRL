@@ -116,6 +116,16 @@ class InertiaBallsDataModule(LightningDataModule):
                                                                 , known_mechanism = self.known_mechanism
                                                                 ) 
             
+            self.valid_dataset = hydra.utils.instantiate(
+                self.dataset_parameters["valid"]["dataset"],
+                transform=transform,
+                offsets=offsets,
+                augmentations=augmentations,
+                n_balls=self.n_balls,
+                sparsity_degree=self.sparsity_degree,
+                known_mechanism=self.known_mechanism,
+            )
+
             self.test_dataset = hydra.utils.instantiate(self.dataset_parameters["test"]["dataset"]
                                                                 , transform=transform
                                                                 , offsets=offsets
@@ -124,8 +134,6 @@ class InertiaBallsDataModule(LightningDataModule):
                                                                 , sparsity_degree = self.sparsity_degree
                                                                 , known_mechanism = self.known_mechanism
                                                                 )
-
-            self.valid_dataset = self.test_dataset
 
         else:
             log.info(f"Loading the whole dataset files from {self.path_to_files}")
@@ -153,26 +161,6 @@ class InertiaBallsDataModule(LightningDataModule):
 
                     
 
-
-    def setup(self, stage=None):
-        """
-        Docs: There are also data operations you might want to perform on every GPU. Use setup to do 
-        things like:
-        - count number of classes
-        - build vocabulary
-        - perform train/val/test splits
-        - apply transforms (defined explicitly in your datamodule)
-        - etc.
-        """
-
-        # ---------------------------------------------------------------
-        # Generating training and testing torch Datasets
-        # ---------------------------------------------------------------
-
-        # validation dataset is the same as the train dataset because
-        # examples are constructed online.
-        self.valid_dataset = self.train_dataset
-        # self.test_dataset = self.train_dataset
 
     def train_dataloader(self):
         g = torch.Generator()
