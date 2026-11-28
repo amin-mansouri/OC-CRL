@@ -29,10 +29,7 @@ case "$mode" in
   3d)
     data_dir="$run_dir/rendered/4/xyclp"
     num_pairs=$((train_size + valid_size + test_size))
-    for ((i=0; i<num_pairs; i++)); do
-      printf -v sample '%05d' "$i"
-      test -s "$data_dir/$sample.pickle"
-    done
+    bash .github/cloud/render-sparse-clevr.sh "$run_dir/rendered" "$num_pairs"
     data=(datamodule=sparse_clevr "datamodule.data_dir=$data_dir"
           datamodule.start_idx.train=0 "datamodule.start_idx.valid=$train_size"
           "datamodule.start_idx.test=$((train_size + valid_size))")

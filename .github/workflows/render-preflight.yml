@@ -13,19 +13,11 @@ jobs:
       - name: Render a paper-style Sparse CLEVR pair
         run: |
           set -euxo pipefail
-          mkdir -p "$RUNNER_TEMP/oc-crl-3d"
-          image=kubricdockerhub/kubruntu@sha256:a4152c8066ffbd7bd303e4ea79c3ce250f190368cb07479fb6763308f165a17f
-          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
-            --env PYTHONPATH=/home/user/kubric --env OMP_NUM_THREADS=2 \
-            --volume "$PWD/kubric:/home/user/kubric:ro" \
-            --volume "$RUNNER_TEMP/oc-crl-3d:/data" --workdir /home/user/kubric \
-            "$image" python examples/sparse_clevr_worker.py \
-              --job-dir /data --resolution 64 --seed 1234 --sample_filename 00000 \
-              --number_of_objects 4 --subdirectory xyclp \
-              --properties_list "['x','y','c','l','p']" --fixed_properties_list "['s']" \
-              --CLEVR_OBJECTS "['cube']"
-          test -s "$RUNNER_TEMP/oc-crl-3d/4/xyclp/00000.pickle"
-          file "$RUNNER_TEMP/oc-crl-3d/4/xyclp/00000_1.png"
+          bash .github/cloud/render-sparse-clevr.sh "$RUNNER_TEMP/oc-crl-3d" 3
+          for id in 00000 00001 00002; do
+            test -s "$RUNNER_TEMP/oc-crl-3d/4/xyclp/$id.pickle"
+            file "$RUNNER_TEMP/oc-crl-3d/4/xyclp/${id}_1.png"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: sparse-clevr-renderer-preflight
