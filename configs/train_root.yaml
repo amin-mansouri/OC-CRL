@@ -6,7 +6,7 @@ defaults:
   - trainer: default.yaml
   - model: inertia_balls_slot_attention_ae.yaml
   - datamodule: inertia_balls.yaml
-  - callbacks: default.yaml # set this to null if you don't want to use callbacks
+  - callbacks: vanilla_slot_attention.yaml # set this to null if you don't want to use callbacks
   - logger: wandb # either set it to null or set logger here or use command line 
                   # (e.g. `python run.py logger=wandb`)
   - hydra: training
@@ -37,7 +37,7 @@ data_dir: ${work_dir}/data/
 # note that the ckpt passed here (and not specified in model_name.ckpt) will contain the full training state,
 # i.e. callbacks, optimizer states, schedulers, etc. (of course along with the state dict). For passing 
 # state dict only, use the respective ckpt config of each model and set this argument to null.
-ckpt_path: ???
+ckpt_path: null
 
 # path_to_all_ckpts: /home/user/path/to/run/dir
 # ckpt_params: 

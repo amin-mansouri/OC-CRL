@@ -7,7 +7,6 @@ from scipy.optimize import linear_sum_assignment
 
 def main():
     
-    import slot_based_disentanglement.utils.general as utils
     import time
     
     print(f"cuda is available: {torch.cuda.is_available()}")

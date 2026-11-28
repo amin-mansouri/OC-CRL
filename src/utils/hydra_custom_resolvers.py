@@ -78,7 +78,9 @@ def retrieve_encoder_state_dict_from_full_ckpt(path):
         return
     # note that this function runs every time the hydra config is resolved, therefore all instances of state_dict that are saved should be deleted
     # accordingly.
-    model = torch.load(path)
+    from hydra.utils import to_absolute_path
+
+    model = torch.load(to_absolute_path(path), map_location="cpu", weights_only=False)
     state_dict = model["state_dict"]
     keys = state_dict.copy().keys()
     for key in keys:

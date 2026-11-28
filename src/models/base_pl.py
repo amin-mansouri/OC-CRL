@@ -1,5 +1,5 @@
 import pytorch_lightning as pl
-from slot_based_disentanglement.models.utils import update
+from src.models.utils import update
 
 class BasePl(pl.LightningModule):
     """

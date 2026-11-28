@@ -4,7 +4,7 @@ import hydra
 import os
 from omegaconf import DictConfig, OmegaConf
 from pytorch_lightning import Callback, LightningDataModule, LightningModule, Trainer, seed_everything
-from pytorch_lightning.loggers import LightningLoggerBase
+from pytorch_lightning.loggers.logger import Logger
 
 import src.utils.general as utils
 
@@ -34,17 +34,17 @@ def train(config: DictConfig) -> Optional[float]:
 
     # Initialize LIT callbacks
     callbacks: List[Callback] = []
-    if "callbacks" in config:
+    if config.get("callbacks"):
         for _, cb_conf in config.callbacks.items():
             if "_target_" in cb_conf:
                 log.info(f"Instantiating callback <{cb_conf._target_}>")
                 callbacks.append(hydra.utils.instantiate(cb_conf))
 
     # Init LIT loggers
-    logger: List[LightningLoggerBase] = []
-    if "logger" in config:
+    logger: List[Logger] = []
+    if config.get("logger"):
         for _, lg_conf in config.logger.items():
-            if "_target_" in lg_conf:
+            if OmegaConf.is_dict(lg_conf) and "_target_" in lg_conf:
                 log.info(f"Instantiating logger <{lg_conf._target_}>")
                 logger.append(hydra.utils.instantiate(lg_conf))
 
@@ -60,7 +60,7 @@ def train(config: DictConfig) -> Optional[float]:
         
     # Init lightning trainer
     log.info(f"Instantiating trainer <{config.trainer._target_}>")
-    trainer: Trainer = hydra.utils.instantiate(config.trainer, callbacks=callbacks, logger=logger, _convert_="partial")
+    trainer: Trainer = hydra.utils.instantiate(config.trainer, callbacks=callbacks, logger=logger or False, _convert_="partial")
 
     # Send some parameters from configs to all lightning loggers
     log.info("Logging hyperparameters!")
@@ -74,26 +74,15 @@ def train(config: DictConfig) -> Optional[float]:
     )
 
 
-    # Load a ckpt if specified, o.w. it will be None and will have no effect on the trainer.
-    if config.ckpt_path is not None:
-        log.info(f"Resuming from the following ckpt:{config.ckpt_path}")
-        # modify ckpt keys for optimizer state and lr schedulers so it doesn't follow the ckpt values.
-        import torch
-        with open(config.ckpt_path, "rb") as f:
-            ckpt = torch.load(f)
-            ckpt["optimizer_states"] = []
-#             for key in ckpt["optimizer_states"][0].keys():
-#                 ckpt["optimizer_states"][0][key] = []
-            ckpt["lr_schedulers"] = []
-        with open(config.ckpt_path, "wb") as f:
-            torch.save(ckpt, f)
-        
+    ckpt_path = config.ckpt_path
+    if ckpt_path is not None:
+        ckpt_path = hydra.utils.to_absolute_path(ckpt_path)
     # Train the model
     log.info("Starting training!")
-    trainer.fit(model=model, datamodule=datamodule, ckpt_path=config.ckpt_path)
+    trainer.fit(model=model, datamodule=datamodule, ckpt_path=ckpt_path, weights_only=False)
 
     # Print the path to best checkpoint
-    if not config.trainer.get("fast_dev_run"):
+    if trainer.checkpoint_callback is not None and not trainer.fast_dev_run:
         log.info(f"Best checkpoint at: {trainer.checkpoint_callback.best_model_path}")
         # log.info(f"Best checkpoint Directory: {os.path.dirname(trainer.checkpoint_callback.best_model_path)}")
         # log.info(f"Best checkpoint filename: {os.path.basename(trainer.checkpoint_callback.best_model_path)}")
@@ -102,18 +91,12 @@ def train(config: DictConfig) -> Optional[float]:
 
     # Test the model
     if config.get("test"):
-        ckpt_path = "best"  # Use the best checkpoint from the previous trainer.fit() call
-        _model = None
-        if config.get("ckpt_path"):
-            ckpt_path = config.get("ckpt_path")  # Use the checkpoint passed in the config
-        elif not config.get("train") or config.trainer.get("fast_dev_run"):
-            _model = model
-            ckpt_path = None  # Use the passed model as it is
+        ckpt_path = trainer.checkpoint_callback.best_model_path if trainer.checkpoint_callback else None
 
         # changing latent matching to constrained LP for evaluation
         # _model.latent_matching = "constrained_lp"
         log.info("Starting testing!")
-        trainer.test(model=_model, datamodule=datamodule, ckpt_path=ckpt_path)
+        trainer.test(model=model, datamodule=datamodule, ckpt_path=ckpt_path or None, weights_only=False)
 
     # Make sure everything closed properly
     log.info("Finalizing!")
@@ -126,8 +109,6 @@ def train(config: DictConfig) -> Optional[float]:
         logger=logger,
     )
 
-    # Print path to best checkpoint
-    log.info(f"Best checkpoint path:\n{trainer.checkpoint_callback.best_model_path}")
 
     # # Get metric score for hyperparameter optimization
     # optimized_metric = config.get("optimized_metric")

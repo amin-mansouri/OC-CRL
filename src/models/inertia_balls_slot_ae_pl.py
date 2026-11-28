@@ -63,6 +63,7 @@ class InertiaBallsSlotAttentionAE(pl.LightningModule):
             self.additional_logger = None
 
         self.compute_mcc = kwargs.get("compute_mcc", False)
+        self._validation_latents = []
         
         
     def forward(self, batch, num_slots=None, num_iterations=None, slots_init=None):
@@ -223,18 +224,19 @@ class InertiaBallsSlotAttentionAE(pl.LightningModule):
             # return {"loss": loss, "true_z": z1, "obj_slots": non_background_obj_slots.view(bs,-1).detach()}
 
 
-    def validation_epoch_end(self, validation_step_outputs):
+    def on_validation_batch_end(self, outputs, batch, batch_idx, dataloader_idx=0):
+        if self.compute_mcc:
+            self._validation_latents.append((outputs["true_z"].detach(), outputs["obj_slots"].detach()))
 
-        # compute the MCC score based on 3 methods: Random Projections, Regression, Principle Components
-        if not self.compute_mcc:
+    def on_validation_epoch_end(self):
+        if not self._validation_latents:
             return
-        
-        z_disentanglement = [v["true_z"] for v in validation_step_outputs] # each element will be [batch_size, n_balls * z_dim]
-        z_disentanglement = torch.cat(z_disentanglement, 0) # [dataset_size, n_balls * z_dim]
+        true_z, slots = zip(*self._validation_latents)
+        self._validation_latents.clear()
+        z_disentanglement = torch.cat(true_z)
         n_balls = self.hparams["n_balls"]
-        z_dim = z_disentanglement.shape[-1]//n_balls
-        obj_slots = [v["obj_slots"] for v in validation_step_outputs] # each element will be [batch_size, n_balls, slot_dim]
-        obj_slots = torch.cat(obj_slots, 0) # [dataset_size, n_balls, slot_dim]
+        z_dim = z_disentanglement.shape[-1] // n_balls
+        obj_slots = torch.cat(slots)
         slot_dim = obj_slots.shape[-1]
         # random projection
         transformer = random_projection.GaussianRandomProjection(n_components=z_dim, eps=0.1)
@@ -418,10 +420,11 @@ class InertiaBallsSlotAttentionAE(pl.LightningModule):
             prog_bar=True,
         )
         self.log(f"MSE_{method}", mse, prog_bar=True)
-        wandb.log(
-            {
-                f"mse ({method})": mse,
-                f"Permutation Disentanglement ({method})": permutation_disentanglement_score,
-                f"Linear Disentanglement ({method})": linear_disentanglement_score,
-            }
-        )
+        if wandb.run is not None:
+            wandb.log(
+                {
+                    f"mse ({method})": mse,
+                    f"Permutation Disentanglement ({method})": permutation_disentanglement_score,
+                    f"Linear Disentanglement ({method})": linear_disentanglement_score,
+                }
+            )

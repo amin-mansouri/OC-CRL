@@ -10,7 +10,7 @@ num_validation_runs: 1
 
 trainer:
   max_steps: ${num_steps}
-  gpus: 0 # debuggers don't like gpus
+  accelerator: cpu
   track_grad_norm: 2 # track gradient norm with loggers
   val_check_interval: ${floor_div:${num_steps}, ${num_validation_runs}}
   #  Available in newer version of PL

@@ -46,9 +46,9 @@ transforms:
     t1:
       _target_: torchvision.transforms.ToTensor
     t2:
-      _target_: slot_based_disentanglement.datamodule.transformations.Standardize
+      _target_: src.datamodule.transformations.Standardize
     t3:
-      _target_: slot_based_disentanglement.datamodule.transformations.TensorClip
+      _target_: src.datamodule.transformations.TensorClip
 #     t4:
 #       _target_: torchvision.transforms.Normalize
 #       mean: [0.98, 0.98, 0.98]

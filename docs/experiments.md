@@ -4,21 +4,19 @@ This guide follows the reconstruction, property-learning, and evaluation stages 
 
 ## Hydra configuration
 
-Clone the repository and run from its root. The commands below create an isolated Python 3.10 environment for inspecting the Hydra configuration.
+Clone the repository and run from its root. The commands below create an isolated Python 3.11 environment and show how to inspect the Hydra configuration.
 
 ```bash
 git clone https://github.com/amin-mansouri/OC-CRL.git
 cd OC-CRL
-python3.10 -m venv .venv-config
-source .venv-config/bin/activate
-python -m pip install 'pip<24.1'
-python -m pip install 'hydra-core==1.1.1' 'hydra-colorlog==1.1.0' \
-  'hydra-submitit-launcher==1.1.6' 'PyYAML==6.0.2'
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 python kubric/sparse_clevr_generator.py --help
 python - <<'PY'
 from hydra import compose, initialize
 
-with initialize(config_path="configs"):
+with initialize(version_base="1.1", config_path="configs"):
     cfg = compose(config_name="train_root", overrides=[
         "model=inertia_balls_slot_attention_ae",
         "model/encoder/slot_attention=mesh",
@@ -94,7 +92,7 @@ common=(
 )
 
 python run_training.py model=inertia_balls_slot_attention_ae "${common[@]}" \
-  callbacks=vanilla_slot_attention +model.pl_model_ckpt_path=null \
+  callbacks=vanilla_slot_attention model.pl_model_ckpt_path=null \
   'hydra.run.dir=outputs/2d-xy-pretrain'
 ```
 
@@ -112,7 +110,7 @@ python run_training.py model=inertia_balls_saae_contrastive_recons "${common[@]}
   'hydra.run.dir=outputs/2d-xy-disentangle'
 ```
 
-`model.pl_model_ckpt_path` extracts pretrained weights for fine-tuning. Use `ckpt_path=null` for these stages. The archived trainer rewrites a non-null full-state resume checkpoint to clear optimizer and scheduler states. If using that path, work on a copy.
+`model.pl_model_ckpt_path` extracts pretrained weights for fine-tuning. Use `ckpt_path=null` for these stages. Set the top-level `ckpt_path` to resume a training run with its optimizer and scheduler state.
 
 The released model distinguishes a known offset (`known_mechanism=True`), an unknown magnitude with a known changed coordinate (`known_mechanism=False known_action=True`), and a search over candidate coordinates (`known_action=False` with an unknown mechanism). In the signed unknown-magnitude setting, the loss substitutes signed steps of magnitude 0.1. The 2D script rows explore different loss weights. The example above uses the reconstruction-to-latent weighting reported in Appendix F.5. The figure sweep recipes are near the end of the 2D script.
 

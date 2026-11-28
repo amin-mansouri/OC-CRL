@@ -4,7 +4,7 @@ import hydra
 import os
 from omegaconf import DictConfig, OmegaConf
 from pytorch_lightning import Callback, LightningDataModule, LightningModule, Trainer, seed_everything
-from pytorch_lightning.loggers import LightningLoggerBase
+from pytorch_lightning.loggers.logger import Logger
 
 import src.utils.general as utils
 
@@ -34,7 +34,9 @@ def evaluate(config: DictConfig) -> Optional[float]:
         config.model.checkpoint_path = os.path.join(hydra.utils.get_original_cwd(), config.model.checkpoint_path)
     # Initialize the LIT model (from checkpoint)
     log.info(f"Instantiating model <{config.model._target_}>")
-    model: LightningModule = hydra.utils.instantiate(config.model, _recursive_=False)
+    model: LightningModule = hydra.utils.instantiate(
+        config.model, map_location="cpu", weights_only=False, _recursive_=False
+    )
 
     
     # Initialize the LIT data module
@@ -43,23 +45,23 @@ def evaluate(config: DictConfig) -> Optional[float]:
 
     # Initialize LIT callbacks
     callbacks: List[Callback] = []
-    if "callbacks" in config:
+    if config.get("callbacks"):
         for _, cb_conf in config.callbacks.items():
             if "_target_" in cb_conf:
                 log.info(f"Instantiating callback <{cb_conf._target_}>")
                 callbacks.append(hydra.utils.instantiate(cb_conf))
 
     # Init LIT loggers
-    logger: List[LightningLoggerBase] = []
-    if "logger" in config:
+    logger: List[Logger] = []
+    if config.get("logger"):
         for _, lg_conf in config.logger.items():
-            if "_target_" in lg_conf:
+            if OmegaConf.is_dict(lg_conf) and "_target_" in lg_conf:
                 log.info(f"Instantiating logger <{lg_conf._target_}>")
                 logger.append(hydra.utils.instantiate(lg_conf))
 
     # Init lightning trainer
     log.info(f"Instantiating trainer <{config.trainer._target_}>")
-    trainer: Trainer = hydra.utils.instantiate(config.trainer, callbacks=callbacks, logger=logger, _convert_="partial")
+    trainer: Trainer = hydra.utils.instantiate(config.trainer, callbacks=callbacks, logger=logger or False, _convert_="partial")
     
     # Send some parameters from configs to all lightning loggers
     log.info("Logging hyperparameters!")

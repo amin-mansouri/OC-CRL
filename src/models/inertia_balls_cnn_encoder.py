@@ -3,7 +3,6 @@ from itertools import permutations, product
 import torch
 from torch import nn
 from torch.nn import functional as F
-from zmq import device
 import src
 from src.utils.additional_loggers import get_img_rec_table_data
 from src.models.contrastive_pl import Contrastive

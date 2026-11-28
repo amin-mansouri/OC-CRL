@@ -1,4 +1,3 @@
-from turtle import up
 import numpy as np
 from pulp import *
 import pulp as lp

@@ -14,6 +14,7 @@ defaults:
 # state_dict (to be flexible), if the full ckpt is required (not flexible w/ 
 # different # of slots, then load .ckpt file)
 # encoder_ckpt_path: null
+pl_model_ckpt_path: null
 encoder_ckpt_path: ${retrieve_encoder_state_dict:${model.pl_model_ckpt_path}}
 encoder_freeze: False
 
