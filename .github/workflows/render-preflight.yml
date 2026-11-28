@@ -84,3 +84,44 @@ jobs:
               seen.update(hashes)
               print(f"{split}: {count} distinct 128×128 pairs")
           PY
+  load-rendered-3d:
+    runs-on: ubuntu-24.04
+    needs: render
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+      - uses: actions/download-artifact@v4
+        with:
+          name: sparse-clevr-renderer-preflight
+          path: rendered
+      - name: Validate rendered records with the training loader
+        run: |
+          python -m pip install 'torch==2.13.0' 'torchvision==0.28.0' --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
+          python - <<'PY'
+          from pathlib import Path
+          import numpy as np
+          import torch
+          from torchvision.transforms import ToTensor
+          from src.datamodule.sparse_clevr_dataset import SparseClevr
+
+          directory = next(Path('rendered').rglob('00000.pickle')).parent
+          dataset = SparseClevr(
+              data_dir=str(directory), start_idx=0, num_samples=3, n_objects=4,
+              properties_list=['x', 'y', 'c', 'l', 'p'], z_dim=5, transform=ToTensor(),
+          )
+          assert len(dataset) == 3, len(dataset)
+          for sample in dataset:
+              before, after = sample['images']
+              assert before.shape == after.shape == (4, 64, 64)
+              assert not torch.equal(before, after)
+              pre, post = sample['latents']
+              assert pre.size == post.size == 20
+              assert np.count_nonzero(~np.isclose(pre, post, atol=1e-6)) == 1
+              assert torch.count_nonzero(sample['matrices'][1]).item() == 1
+          print('Training loader accepted 3 rendered Sparse CLEVR pairs with exactly one changed target per pair.')
+          PY
