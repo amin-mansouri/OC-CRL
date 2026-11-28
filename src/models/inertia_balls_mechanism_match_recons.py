@@ -55,7 +55,7 @@ class Inert(Contrastive):
             
             if self.hparams["projection_to_z_ckpt_path"] is not None:
                 ckpt_path = self.hparams["projection_to_z_ckpt_path"]
-                self.slot_projection_to_z = torch.load(ckpt_path)
+                self.slot_projection_to_z = torch.load(ckpt_path, map_location="cpu", weights_only=False)
             
             # freeze the parameters of the module if needed
             if self.hparams.projection_to_z_freeze:

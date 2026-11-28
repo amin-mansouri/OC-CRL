@@ -34,7 +34,7 @@ class Inert(Contrastive):
         self.slot_projection_to_match_target = torch.nn.Sequential(*[hydra.utils.instantiate(layer_config) for _, layer_config in self.hparams.projection_to_match_target.items()])
         if self.hparams["projection_to_match_target_ckpt_path"] is not None:
             ckpt_path = self.hparams["projection_to_match_target_ckpt_path"]
-            self.slot_projection_to_match_target = torch.load(ckpt_path)
+            self.slot_projection_to_match_target = torch.load(ckpt_path, map_location="cpu", weights_only=False)
 
         # freeze the parameters of the module if needed
         if self.hparams.projection_to_match_target_freeze:
@@ -59,7 +59,7 @@ class Inert(Contrastive):
         
         if self.hparams["projection_to_z_ckpt_path"] is not None:
             ckpt_path = self.hparams["projection_to_z_ckpt_path"]
-            self.slot_projection_to_z = torch.load(ckpt_path)
+            self.slot_projection_to_z = torch.load(ckpt_path, map_location="cpu", weights_only=False)
 
 
         # freeze the parameters of the module if needed

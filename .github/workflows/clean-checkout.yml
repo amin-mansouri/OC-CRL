@@ -18,6 +18,7 @@ jobs:
       MKL_NUM_THREADS: '2'
       PYGAME_HIDE_SUPPORT_PROMPT: '1'
       PYTHONUNBUFFERED: '1'
+      HYDRA_FULL_ERROR: '1'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -43,14 +44,14 @@ jobs:
           runtime=(
             print_config=False seed=1234 trainer.accelerator=cpu trainer.devices=1
             +trainer.enable_progress_bar=False trainer.enable_model_summary=False
-            trainer.log_every_n_steps=1 '~logger'
+            trainer.log_every_n_steps=1 trainer.profiler=null '~logger'
           )
           train=(
             trainer.max_epochs=1 trainer.num_sanity_val_steps=0 trainer.val_check_interval=1.0
             '~callbacks.visualization_callback' '~callbacks.learning_rate_monitor' '~callbacks.early_stopping'
-            callbacks.model_checkpoint.every_n_train_steps=0
+            callbacks.model_checkpoint.every_n_train_steps=0 +callbacks.model_checkpoint.every_n_epochs=1
             callbacks.model_checkpoint.save_on_train_epoch_end=True
-            callbacks.model_checkpoint.filename=epoch
+            callbacks.model_checkpoint.filename=epoch callbacks.model_checkpoint.auto_insert_metric_name=False
             model.encoder.resolution_dim=128 model.encoder.decoder_init_res_dim=8
             model.encoder.slot_size=8 '~model/additional_logger'
           )
@@ -66,6 +67,7 @@ jobs:
             "model.pl_model_ckpt_path=$smoke/pretrain/checkpoints/last.ckpt" \
             "hydra.run.dir=$smoke/joint"
           test -s "$smoke/joint/checkpoints/last.ckpt"
+          test -s "$smoke/joint/checkpoints/epoch.ckpt"
           sha256sum "$smoke/joint/checkpoints/last.ckpt" > "$smoke/joint.sha256"
           python run_evaluation.py "${dataset[@]}" "${runtime[@]}" \
             '~callbacks' '~model/additional_logger' model.z_dim=2 \

@@ -50,7 +50,7 @@ class InertiaBallsSlotAttentionAE(pl.LightningModule):
             # only load the weights, i.e. HPs should be overwritten from the passed config
             # b/c maybe the ckpt has num_slots=7, but we want to test it w/ num_slots=12
             # NOTE: NEVER DO self.model = self.model.load_state_dict(...), raises _IncompatibleKey error
-            self.model.load_state_dict(torch.load(ckpt_path))
+            self.model.load_state_dict(torch.load(ckpt_path, map_location="cpu", weights_only=True))
 
         # freeze the parameters of encoder if needed
         if self.hparams.encoder_freeze:

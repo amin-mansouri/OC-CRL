@@ -49,7 +49,7 @@ class InertiaBallsSlotAttentionAESet(pl.LightningModule):
         self.slot_autoencoder = hydra.utils.instantiate(self.hparams.encoder, _recursive_=False)
         if self.hparams["encoder_ckpt_path"] is not None:
             ckpt_path = self.hparams["encoder_ckpt_path"]
-            self.slot_autoencoder = torch.load(ckpt_path)
+            self.slot_autoencoder = torch.load(ckpt_path, map_location="cpu", weights_only=False)
 
         # freeze the parameters of slot_attention autoencoder if needed
         if self.hparams.encoder_freeze:

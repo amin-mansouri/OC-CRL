@@ -32,7 +32,7 @@ class Contrastive(BasePl):
             # only load the weights, i.e. HPs should be overwritten from the passed config
             # b/c maybe the ckpt has num_slots=7, but we want to test it w/ num_slots=12
             # NOTE: NEVER DO self.model = self.model.load_state_dict(...), raises _IncompatibleKey error
-            self.model.load_state_dict(torch.load(ckpt_path))
+            self.model.load_state_dict(torch.load(ckpt_path, map_location="cpu", weights_only=True))
             self.hparams.pop("encoder_ckpt_path") # we don't want this to be save with the ckpt, sicne it will raise key errors when we further train the model
                                                   # and load it for evaluation.
 

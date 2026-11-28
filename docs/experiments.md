@@ -35,7 +35,7 @@ PY
 
 Expected output includes `src.models.inertia_balls_slot_ae_pl.InertiaBallsSlotAttentionAE`, `src.datamodule.inertia_balls_dataset_all_p_sparse.InertialBallAllPropertiesSparseOffset`, and `['x', 'y']`. This checks composition without loading weights or instantiating the data and models.
 
-For training, activate a separate environment with Python, PyTorch, TorchVision, Lightning, and CUDA. The paper used a single 40 GB NVIDIA A100 for SA-MESH. The implementation also uses NumPy, SciPy, scikit-learn, Matplotlib, Pygame, W&B, PuLP, CVXPY, and `cvxpylayers`. The original [environment specification](https://github.com/amin-mansouri/OC-CRL/blob/bb1fe2b/requirements.txt) records the versions used by the initial code release. For headless rendering of 2D scenes, SDL may require `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy`. The Kubric/Blender tooling uses a separate rendering environment.
+Use the same environment for training. Set `trainer.accelerator=cpu trainer.devices=1` for CPU runs. The paper used a single 40 GB NVIDIA A100 for SA-MESH. Headless Pygame rendering can use `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy`. Kubric and Blender run in a separate rendering environment.
 
 ## Data and scenes
 
