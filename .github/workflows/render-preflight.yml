@@ -1,4 +1,4 @@
-name: Sparse CLEVR renderer preflight
+name: OC-CRL data generation preflight
 on:
   push:
     branches: [test/cloud-paper-configs]
@@ -34,3 +34,61 @@ jobs:
             ${{ runner.temp }}/oc-crl-3d/**/*.png
           if-no-files-found: error
           retention-days: 7
+  generate-2d:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+      PYGAME_HIDE_SUPPORT_PROMPT: '1'
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Check 2D generation and disjoint holdouts
+        run: |
+          python -m pip install 'torch==2.13.0' 'torchvision==0.28.0' --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
+          python -m pip check
+          python - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+
+          from hydra import compose, initialize
+          from hydra.utils import instantiate
+          from pytorch_lightning import seed_everything
+          import torch
+          from src.utils import hydra_custom_resolvers
+
+          data_dir = Path(os.environ["RUNNER_TEMP"]) / "oc-crl-2d"
+          sizes = {"train": 32, "valid": 24, "test": 24}
+          seed_everything(1234)
+          with initialize(version_base="1.3", config_path="configs"):
+              cfg = compose(config_name="train_root", overrides=[
+                  "datamodule.n_balls=4", "datamodule.sparsity_degree=1",
+                  "datamodule.dataset.z_dim=5", "datamodule.dataset.properties_list=[x,y,c,l,p]",
+                  f"datamodule.data_dir={data_dir}", "datamodule.num_workers=0",
+                  *[f"datamodule.num_samples.{split}={count}" for split, count in sizes.items()],
+              ])
+              data = instantiate(cfg.datamodule, _recursive_=False)
+              data.prepare_data()
+              data.setup("fit")
+          seen = set()
+          for split, count in sizes.items():
+              cached = torch.load(data_dir / f"{split}_dataset_xyclp_{count}.pt", weights_only=False)
+              assert len(cached) == count, (split, len(cached), count)
+              hashes = set()
+              for sample in cached:
+                  before, after = sample["images"]
+                  assert before.shape == after.shape == (3, 128, 128)
+                  assert not torch.equal(before, after)
+                  hashes.add(hashlib.sha256(before.numpy().tobytes() + after.numpy().tobytes()).digest())
+              assert len(hashes) == count
+              assert not hashes.intersection(seen), f"Duplicate pairs in {split}"
+              seen.update(hashes)
+              print(f"{split}: {count} distinct 128×128 pairs")
+          PY
