@@ -146,7 +146,7 @@ assert (np.array([p not in FLAGS.properties_list for p in FLAGS.fixed_properties
 #                             FLAGS.max_num_objects)
 # else:
 #   num_objects = FLAGS.max_num_objects
-number_of_objects = FLAGS.number_of_objects
+num_objects = FLAGS.number_of_objects
 subdirectory = FLAGS.subdirectory
 CLEVR_OBJECTS = FLAGS.CLEVR_OBJECTS
 
@@ -474,6 +474,7 @@ def populate_scene(num_objects):
   obj_latents = []
   # restoring orientations and heights
   for i, object in enumerate(list_of_objects):
+    size = sizes[i]
     if "p" in FLAGS.fixed_properties_list:
       phi = (min_phi + max_phi)/2.
     else:

@@ -22,8 +22,8 @@ jobs:
             "$image" python examples/sparse_clevr_worker.py \
               --job-dir /data --resolution 64 --seed 1234 --sample_filename 00000 \
               --number_of_objects 4 --subdirectory xyclp \
-              --properties_list "['x','y','c','l','p']" --fixed_properties_list '[]' \
-              --CLEVR_OBJECTS "['cube','cylinder','cone']"
+              --properties_list "['x','y','c','l','p']" --fixed_properties_list "['s']" \
+              --CLEVR_OBJECTS "['cube']"
           test -s "$RUNNER_TEMP/oc-crl-3d/4/xyclp/00000.pickle"
           file "$RUNNER_TEMP/oc-crl-3d/4/xyclp/00000_1.png"
       - uses: actions/upload-artifact@v4
