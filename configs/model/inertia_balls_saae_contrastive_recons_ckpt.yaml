@@ -11,5 +11,7 @@ defaults:
 n_balls: ${datamodule.n_balls} # used in cvxpylayers initialization
 num_slots: ${add_int:${datamodule.n_balls},1}
 logging_name: eval_from_ckpt_${run_name_ckpt:${model.checkpoint_path}}
+# Full checkpoints already contain the fine-tuned encoder weights.
+encoder_ckpt_path: null
 latent_matching: "argmin" # "lin_sum_assignment" # "constrained_lp", "lin_sum_assignment"
 z_dim: 2 # can be 1 for colour, or 2 for x,y

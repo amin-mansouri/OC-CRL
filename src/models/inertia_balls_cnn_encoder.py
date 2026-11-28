@@ -3,7 +3,6 @@ from itertools import permutations, product
 import torch
 from torch import nn
 from torch.nn import functional as F
-from zmq import device
 import src
 from src.utils.additional_loggers import get_img_rec_table_data
 from src.models.contrastive_pl import Contrastive
@@ -55,7 +54,7 @@ class Inert(Contrastive):
         
         if self.hparams["projection_to_z_ckpt_path"] is not None:
             ckpt_path = self.hparams["projection_to_z_ckpt_path"]
-            self.slot_projection_to_z = torch.load(ckpt_path)
+            self.slot_projection_to_z = torch.load(ckpt_path, map_location="cpu", weights_only=False)
 
         # freeze the parameters of the module if needed
         if self.hparams.projection_to_z_freeze:

@@ -129,9 +129,9 @@ class InertiaBallsDataModule(LightningDataModule):
 
         else:
             log.info(f"Loading the whole dataset files from {self.path_to_files}")
-            self.train_dataset = torch.load(os.path.join(self.path_to_files, f"train_dataset_{self.dataset_name}_{self.num_samples['train']}.pt"))
-            self.valid_dataset = torch.load(os.path.join(self.path_to_files, f"valid_dataset_{self.dataset_name}_{self.num_samples['valid']}.pt"))
-            self.test_dataset = torch.load(os.path.join(self.path_to_files, f"test_dataset_{self.dataset_name}_{self.num_samples['test']}.pt"))
+            self.train_dataset = torch.load(os.path.join(self.path_to_files, f"train_dataset_{self.dataset_name}_{self.num_samples['train']}.pt"), map_location="cpu", weights_only=False)
+            self.valid_dataset = torch.load(os.path.join(self.path_to_files, f"valid_dataset_{self.dataset_name}_{self.num_samples['valid']}.pt"), map_location="cpu", weights_only=False)
+            self.test_dataset = torch.load(os.path.join(self.path_to_files, f"test_dataset_{self.dataset_name}_{self.num_samples['test']}.pt"), map_location="cpu", weights_only=False)
 
             screen_dim = 128
             import pygame

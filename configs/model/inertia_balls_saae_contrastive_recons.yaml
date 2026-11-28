@@ -57,7 +57,7 @@ baseline: True
 base_architecture: "resnet18"
 
 contrastive:
-    _target_: slot_based_disentanglement.models.contrastive_pl.Contrastive
+    _target_: src.models.contrastive_pl.Contrastive
     base_architecture: ${model.base_architecture}
         
     alpha: 0.0

@@ -1,3 +1,4 @@
+from src.utils.additional_loggers import get_img_rec_table_data
 from http.client import ImproperConnectionState
 from typing import Any, Dict, List, Callable, Union, TypeVar, Tuple, Container
 import hydra
@@ -48,7 +49,7 @@ class InertiaBallsSlotAttentionAESet(pl.LightningModule):
         self.slot_autoencoder = hydra.utils.instantiate(self.hparams.encoder, _recursive_=False)
         if self.hparams["encoder_ckpt_path"] is not None:
             ckpt_path = self.hparams["encoder_ckpt_path"]
-            self.slot_autoencoder = torch.load(ckpt_path)
+            self.slot_autoencoder = torch.load(ckpt_path, map_location="cpu", weights_only=False)
 
         # freeze the parameters of slot_attention autoencoder if needed
         if self.hparams.encoder_freeze:
@@ -248,7 +249,7 @@ class InertiaBallsSlotAttentionAESet(pl.LightningModule):
 
         figures = self.get_image_reconstructions(batch, recon_combined, recons, masks, colors, indices, num_samples_to_log)
 
-        columns, data = slot_based_disentanglement.utils.additional_loggers.get_img_rec_table_data(
+        columns, data = get_img_rec_table_data(
             imgs=figures,
             step=self.trainer.global_step,
             num_samples_to_log=num_samples_to_log,

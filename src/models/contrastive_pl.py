@@ -32,7 +32,7 @@ class Contrastive(BasePl):
             # only load the weights, i.e. HPs should be overwritten from the passed config
             # b/c maybe the ckpt has num_slots=7, but we want to test it w/ num_slots=12
             # NOTE: NEVER DO self.model = self.model.load_state_dict(...), raises _IncompatibleKey error
-            self.model.load_state_dict(torch.load(ckpt_path))
+            self.model.load_state_dict(torch.load(ckpt_path, map_location="cpu", weights_only=True))
             self.hparams.pop("encoder_ckpt_path") # we don't want this to be save with the ckpt, sicne it will raise key errors when we further train the model
                                                   # and load it for evaluation.
 
@@ -61,6 +61,8 @@ class Contrastive(BasePl):
         self.normalize = self.contrastive_params["normalize"]
         self.normalize_both = self.contrastive_params["normalize_both"]
         self.p = self.contrastive_params["p_norm"]
+        self._validation_latents = []
+        self._test_latents = []
         self._load_messages()
 
     def m(self, z1, b):
@@ -149,7 +151,8 @@ class Contrastive(BasePl):
 
             pdb.set_trace()
         self.log("train_loss", loss)
-        wandb.log({"loss": loss})
+        if wandb.run is not None:
+            wandb.log({"loss": loss})
         return loss
 
     def validation_step(self, valid_batch, batch_idx):
@@ -158,11 +161,16 @@ class Contrastive(BasePl):
         pred_z = self(x1)
         return {"true_z": z1, "pred_z": pred_z}
 
-    def validation_epoch_end(self, validation_step_outputs):
-        z_disentanglement = [v["true_z"] for v in validation_step_outputs]
-        h_z_disentanglement = [v["pred_z"] for v in validation_step_outputs]
-        z_disentanglement = torch.cat(z_disentanglement, 0)
-        h_z_disentanglement = torch.cat(h_z_disentanglement, 0)
+    def on_validation_batch_end(self, outputs, batch, batch_idx, dataloader_idx=0):
+        self._validation_latents.append((outputs["true_z"].detach(), outputs["pred_z"].detach()))
+
+    def on_validation_epoch_end(self):
+        if not self._validation_latents:
+            return
+        true_z, pred_z = zip(*self._validation_latents)
+        self._validation_latents.clear()
+        z_disentanglement = torch.cat(true_z)
+        h_z_disentanglement = torch.cat(pred_z)
         # pixel_to_latent_space_norm_ratio = [v["ratio"] for v in validation_step_outputs]
         # pixel_to_latent_space_norm_ratio = torch.cat(pixel_to_latent_space_norm_ratio, 0)
         # print(f"pixel_to_latent_space_norm_ratio:\n{pixel_to_latent_space_norm_ratio.mean()}")
@@ -187,19 +195,22 @@ class Contrastive(BasePl):
             prog_bar=True,
         )
         self.log("MSE", mse, prog_bar=True)
-        wandb.log(
-            {
-                "mse": mse,
-                "Permutation Disentanglement": permutation_disentanglement_score,
-                "Linear Disentanglement": linear_disentanglement_score,
-            }
-        )
+        if wandb.run is not None:
+            wandb.log(
+                {
+                    "mse": mse,
+                    "Permutation Disentanglement": permutation_disentanglement_score,
+                    "Linear Disentanglement": linear_disentanglement_score,
+                }
+            )
 
         from src.utils.additional_loggers import get_img_rec_table_data
         import seaborn as sns
         import matplotlib.pyplot as plt
         import numpy as np
-        logger = self.additional_logger
+        logger = getattr(self, "additional_logger", None)
+        if logger is None or wandb.run is None:
+            return
         offset =  0.
         f = plt.figure()
         plot_colors = ["red", "blue", "green", "cyan", "orange", "pink"]
@@ -233,11 +244,16 @@ class Contrastive(BasePl):
         #     wandb.log(
         #         {"z_{i}": wandb.plot.scatter(table, f"predicted_z_{i}", f"actual_z_{i}")}
         #     )
-    def test_epoch_end(self, test_step_outputs):
-        z_disentanglement = [v["true_z"] for v in test_step_outputs]
-        h_z_disentanglement = [v["pred_z"] for v in test_step_outputs]
-        z_disentanglement = torch.cat(z_disentanglement, 0)
-        h_z_disentanglement = torch.cat(h_z_disentanglement, 0)
+    def on_test_batch_end(self, outputs, batch, batch_idx, dataloader_idx=0):
+        self._test_latents.append((outputs["true_z"].detach(), outputs["pred_z"].detach()))
+
+    def on_test_epoch_end(self):
+        if not self._test_latents:
+            return
+        true_z, pred_z = zip(*self._test_latents)
+        self._test_latents.clear()
+        z_disentanglement = torch.cat(true_z)
+        h_z_disentanglement = torch.cat(pred_z)
         (linear_disentanglement_score, _), _ = linear_disentanglement(
             z_disentanglement, h_z_disentanglement, mode="r2", train_test_split=True
         )
@@ -257,10 +273,11 @@ class Contrastive(BasePl):
             prog_bar=True,
         )
         self.log("MSE", mse, prog_bar=True)
-        wandb.log(
-            {
-                "mse": mse,
-                "Permutation Disentanglement": permutation_disentanglement_score,
-                "Linear_Disentanglement": linear_disentanglement_score,
-            }
-        )
+        if wandb.run is not None:
+            wandb.log(
+                {
+                    "mse": mse,
+                    "Permutation Disentanglement": permutation_disentanglement_score,
+                    "Linear_Disentanglement": linear_disentanglement_score,
+                }
+            )
