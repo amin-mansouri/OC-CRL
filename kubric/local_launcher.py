@@ -1,19 +1,18 @@
-import subprocess
-import os
-import concurrent.futures
-
 import logging
-logging.basicConfig(level="INFO")
+import shlex
+import subprocess
 
 
-class LocalLauncher():
+log = logging.getLogger(__name__)
+
+
+class LocalLauncher:
     def __init__(self, work_dir, script):
         self.work_dir = work_dir
-        self.script = script
+        self.script = shlex.split(script)
 
     def run_worker(self, idx, config):
-
-        args = " ".join([f"{key}={value}" for key, value in config.items()])
-        cmd = f"{self.script} {args}"
-        logging.info(f"[Sample {idx}] Executing command: {cmd}")
-        result_code = subprocess.run(cmd.split(" "), cwd=self.work_dir)
+        args = [f"{key}={value}" for key, value in config.items()]
+        command = [*self.script, *args]
+        log.info("[Sample %s] Executing command: %s", idx, shlex.join(command))
+        subprocess.run(command, cwd=self.work_dir, check=True)

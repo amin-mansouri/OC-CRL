@@ -43,17 +43,23 @@ Both datasets use paired observations. The sample contains images, ground-truth 
 
 ### 2D shapes
 
-The [inertia-balls data module](../src/datamodule/inertia_balls_datamodule.py) renders 128 × 128 scenes with Pygame via the [all-properties sparse dataset](../src/datamodule/inertia_balls_dataset_all_p_sparse.py). With `datamodule.load_dataset=False datamodule.save_dataset=True`, the data module generates pairs during setup and saves `train_dataset_<properties>_<count>.pt`, `valid_dataset_<properties>_<count>.pt`, and `test_dataset_<properties>_<count>.pt` under `datamodule.data_dir`. To load these files, reverse those two flags. Pass an absolute writable directory and use separate cache paths for different seeds and settings when their filenames would otherwise collide. For seed sweeps, keep each seed’s data and Hydra run directories distinct.
+The [inertia-balls data module](../src/datamodule/inertia_balls_datamodule.py) renders 128 × 128 scenes with Pygame via the [all-properties sparse dataset](../src/datamodule/inertia_balls_dataset_all_p_sparse.py). With `datamodule.load_dataset=False datamodule.save_dataset=True`, the data module generates pairs before training and saves `train_dataset_<properties>_<count>.pt`, `valid_dataset_<properties>_<count>.pt`, and `test_dataset_<properties>_<count>.pt` under `datamodule.data_dir`. To load these files, reverse those two flags. Pass an absolute writable directory and use separate cache paths for different seeds and settings when their filenames would otherwise collide. For seed sweeps, keep each seed’s data and Hydra run directories distinct.
 
 Set `datamodule.sparsity_degree=1`, the object count through `datamodule.n_balls`, and the property set through `datamodule.dataset.properties_list`. Use `datamodule.dataset.injective=False` for interchangeable objects. The ordered ResNet control uses `injective=True` and an `injective_property` outside the targets to give the renderer consistent object identities. For an `x,y` target, color can serve as this identifier.
 
-Appendix F.6 describes 1,000 training pairs per target property and 1,000 pairs each for validation and test. The release’s generation step writes the same data to the validation and test caches. During Lightning setup, the validation loader is then pointed at the training dataset. To reproduce independent validation and test splits, supply a distinct validation cache and update `InertiaBallsDataModule.setup` to preserve it.
+Appendix F.6 describes 1,000 training pairs per target property and 1,000 pairs each for validation and test. The current generator builds distinct training, validation, and test splits. Generate fresh caches in an empty data directory if your existing caches came from the original release, which reused samples across splits.
 
 ### 3D shapes (Sparse CLEVR)
 
 Use the [vendored Kubric tooling](../kubric/) and the [experiment worker](../kubric/examples/sparse_clevr_worker.py). The worker renders 64 × 64 scenes and writes numbered pair records at `output/<object count>/<subdirectory>/<five-digit ID>.pickle`, alongside image, segmentation, depth, and Blender files. The [Sparse CLEVR loader](../src/datamodule/sparse_clevr_dataset.py) reads the pickle records, starting at `datamodule.start_idx.<split>` for up to `datamodule.num_samples.<split>` records. Set `datamodule.data_dir` to the folder that directly contains those files. For raw worker records, set `datamodule.load_dataset=False datamodule.save_dataset=True`. This reads the numbered pickles and writes split-level `.pt` caches in the same directory. To use the caches on later runs, reverse both flags. Check the usable counts because the loader can skip missing or invalid examples.
 
-The checked-in [batch generator](../kubric/sparse_clevr_generator.py) launches the worker through Singularity and expects `kubruntu_latest.sif` in the Kubric working directory. The worker hard-codes its output root and default asset manifest under `/home/user/kubric`. Bind the checkout at that path or adapt both paths. For the launcher’s list arguments, configure the worker to parse the strings once. As written, `argparse` converts the lists before the worker passes them to `ast.literal_eval`. Treat the following as a recipe for the adapted renderer.
+From the repository root, the [paper-config renderer](../scripts/render-paper-sparse-clevr.sh) uses Docker or Apptainer with a pinned Kubruntu image. It renders the four-cube, five-property setting and writes under `4/xyclp/` in the output directory. Pass `OC_CRL_KUBRUNTU_IMAGE=/absolute/path/kubruntu.sif` to reuse an Apptainer image.
+
+```bash
+bash scripts/render-paper-sparse-clevr.sh "$PWD/data/sparse-clevr" 3
+```
+
+For other property sets, the [batch generator](../kubric/sparse_clevr_generator.py) launches the same worker through Singularity and uses `kubruntu_latest.sif` in the Kubric working directory. The worker defaults to `--job-dir output` and expects its default asset manifest under `/home/user/kubric`. Run from the mounted Kubric checkout at that path, with `output/` writable. Property lists can be passed as a quoted list.
 
 ```bash
 cd kubric
@@ -115,6 +121,17 @@ python run_training.py model=inertia_balls_saae_contrastive_recons "${common[@]}
 The released model distinguishes a known offset (`known_mechanism=True`), an unknown magnitude with a known changed coordinate (`known_mechanism=False known_action=True`), and a search over candidate coordinates (`known_action=False` with an unknown mechanism). In the signed unknown-magnitude setting, the loss substitutes signed steps of magnitude 0.1. The 2D script rows explore different loss weights. The example above uses the reconstruction-to-latent weighting reported in Appendix F.5. The figure sweep recipes are near the end of the 2D script.
 
 For the 3D variants, switch to `datamodule=sparse_clevr` and use its default dataset group. Set the absolute render path, the raw-record or cache flags described above, and the split indices and sample counts for the generated records. Set `model.encoder.resolution_dim=64 model.encoder.decoder_init_res_dim=4 model.encoder.n_channels=4` for the worker’s RGBA samples and keep the latent dimensions and target lists aligned. The paper reports batch size 128 for 3D and 64 for 2D in SA-MESH pretraining. For the vector baseline see the `inertia_balls_cnn_encoder` rows in the 2D script. The reconstruction-only model implements the random projection, PCA, and supervised linear-regression probes used in the paper.
+
+### End-to-end CUDA check
+
+From the repository root, run the four-object, five-property configuration with a CUDA-enabled Python 3.11 environment. The runner creates 32 training, 24 validation, and 24 test pairs, trains each stage for one epoch, and verifies standalone evaluation of the joint checkpoint.
+
+```bash
+bash scripts/validate-paper-config.sh 2d "$PWD/outputs/check-2d"
+bash scripts/validate-paper-config.sh 3d "$PWD/outputs/check-3d"
+```
+
+Use a fresh output directory when changing the data or run settings. The 3D check uses Docker or Apptainer for scene generation.
 
 ## Evaluation and outputs
 

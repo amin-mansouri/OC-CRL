@@ -79,10 +79,10 @@ parser.add_argument("--subdirectory", type=str,
                     default="xyl/sphere")
 parser.add_argument("--number_of_objects", type=int,
                     default=2)
-parser.add_argument("--CLEVR_OBJECTS", type=list,
+parser.add_argument("--CLEVR_OBJECTS", type=ast.literal_eval,
                     default=["sphere"])
 # latent space
-parser.add_argument("--properties_list", type=list, nargs='+',
+parser.add_argument("--properties_list", type=ast.literal_eval,
                     default=[
                             "x",
                             "y",
@@ -91,7 +91,7 @@ parser.add_argument("--properties_list", type=list, nargs='+',
                             "l",
                             # "p",
                             ])
-parser.add_argument("--fixed_properties_list", type=list,
+parser.add_argument("--fixed_properties_list", type=ast.literal_eval,
                     default=[
                             # "x",
                             # "y",
@@ -138,8 +138,6 @@ parser.set_defaults(save_state=False, frame_end=24, frame_rate=12,
                     resolution=64)
 FLAGS = parser.parse_args()
 logging.info(f"*********************\nFLAGS:{FLAGS}\n*********************s")
-FLAGS.properties_list = ast.literal_eval(FLAGS.properties_list)
-FLAGS.fixed_properties_list = ast.literal_eval(FLAGS.fixed_properties_list)
 logging.info(f"=======-------=======\nFLAGS.properties_list:{FLAGS.properties_list}\nFLAGS.fixed_properties_list:{FLAGS.fixed_properties_list}\n=======-------=======\n")
 assert (np.array([p not in FLAGS.properties_list for p in FLAGS.fixed_properties_list])).all(), f"There are some properties that are supposed to be fixed and changed at the same time!\ntargets:{FLAGS.properties_list}\nfixed:{FLAGS.fixed_properties_list}"
 
@@ -148,9 +146,9 @@ assert (np.array([p not in FLAGS.properties_list for p in FLAGS.fixed_properties
 #                             FLAGS.max_num_objects)
 # else:
 #   num_objects = FLAGS.max_num_objects
-number_of_objects = FLAGS.number_of_objects
+num_objects = FLAGS.number_of_objects
 subdirectory = FLAGS.subdirectory
-CLEVR_OBJECTS = ast.literal_eval(FLAGS.CLEVR_OBJECTS)
+CLEVR_OBJECTS = FLAGS.CLEVR_OBJECTS
 
 # latent space
 target_property_indices = [i for i,p in enumerate(PROPERTIES) if p in FLAGS.properties_list]
@@ -476,6 +474,7 @@ def populate_scene(num_objects):
   obj_latents = []
   # restoring orientations and heights
   for i, object in enumerate(list_of_objects):
+    size = sizes[i]
     if "p" in FLAGS.fixed_properties_list:
       phi = (min_phi + max_phi)/2.
     else:
@@ -517,6 +516,7 @@ def populate_scene(num_objects):
 # create the scene at time t
 # --- create scene and attach a renderer to it
 scene, rng, output_dir, scratch_dir = kb.setup(FLAGS)
+np.random.seed(FLAGS.seed)
 
 # scene = kb.Scene(resolution=(512, 512))
 simulator = PyBullet(scene, scratch_dir)
@@ -602,14 +602,15 @@ while not consistent and len(list_of_available_object_indices) > 0:
 # coming out of the above loop means that a consistent pair has been found
 # so first we render the original scene, then apply changes, and render 
 # the altered scene
-output_path_root = "/home/user/kubric/"
-renderer.save_state(os.path.join(output_path_root, f"output/{num_objects}/{subdirectory}/{FLAGS.sample_filename}_1.blend"))
+sample_dir = output_dir / str(num_objects) / subdirectory
+sample_dir.mkdir(parents=True, exist_ok=True)
+renderer.save_state(os.path.join(str(sample_dir), f"{FLAGS.sample_filename}_1.blend"))
 frame_1 = renderer.render_still()
 # --- save the output as pngs
-kb.write_png(frame_1["rgba"], os.path.join(output_path_root, f"output/{num_objects}/{subdirectory}/{FLAGS.sample_filename}_1.png"))
+kb.write_png(frame_1["rgba"], os.path.join(str(sample_dir), f"{FLAGS.sample_filename}_1.png"))
 frame_1["segmentation"] = kb.adjust_segmentation_idxs(frame_1["segmentation"], scene.assets, [])
-kb.write_palette_png(frame_1["segmentation"], os.path.join(output_path_root, f"output/{num_objects}/{subdirectory}/{FLAGS.sample_filename}_1_segmentation.png"))
-scale = kb.write_scaled_png(frame_1["depth"], os.path.join(output_path_root, f"output/{num_objects}/{subdirectory}/{FLAGS.sample_filename}_1_depth.png"))
+kb.write_palette_png(frame_1["segmentation"], os.path.join(str(sample_dir), f"{FLAGS.sample_filename}_1_segmentation.png"))
+scale = kb.write_scaled_png(frame_1["depth"], os.path.join(str(sample_dir), f"{FLAGS.sample_filename}_1_depth.png"))
 logging.info("Depth scale: %s", scale)
 
 # dividing obj_latents_1,2[:, 4] (shape dimension) by the number of shapes so the latent
@@ -780,13 +781,13 @@ for asset in scene.assets:
   except:
     pass
 
-renderer.save_state(os.path.join(output_path_root, f"output/{num_objects}/{subdirectory}/{FLAGS.sample_filename}_2.blend"))
+renderer.save_state(os.path.join(str(sample_dir), f"{FLAGS.sample_filename}_2.blend"))
 frame_2 = renderer.render_still()
 # --- save the output as pngs
-kb.write_png(frame_2["rgba"], os.path.join(output_path_root, f"output/{num_objects}/{subdirectory}/{FLAGS.sample_filename}_2.png"))
+kb.write_png(frame_2["rgba"], os.path.join(str(sample_dir), f"{FLAGS.sample_filename}_2.png"))
 frame_2["segmentation"] = kb.adjust_segmentation_idxs(frame_2["segmentation"], scene.assets, [])
-kb.write_palette_png(frame_2["segmentation"], os.path.join(output_path_root, f"output/{num_objects}/{subdirectory}/{FLAGS.sample_filename}_2_segmentation.png"))
-scale = kb.write_scaled_png(frame_2["depth"], os.path.join(output_path_root, f"output/{num_objects}/{subdirectory}/{FLAGS.sample_filename}_2_depth.png"))
+kb.write_palette_png(frame_2["segmentation"], os.path.join(str(sample_dir), f"{FLAGS.sample_filename}_2_segmentation.png"))
+scale = kb.write_scaled_png(frame_2["depth"], os.path.join(str(sample_dir), f"{FLAGS.sample_filename}_2_depth.png"))
 logging.info("Depth scale: %s", scale)
 
 z2 = obj_latents.copy()
@@ -835,7 +836,7 @@ sample = {"latents":(z1.flatten(), z2.flatten())
 # save the sample to a json file
 import pickle
 
-with open(os.path.join(output_path_root, f"output/{num_objects}/{subdirectory}/{FLAGS.sample_filename}.pickle"), "wb") as f:
+with open(os.path.join(str(sample_dir), f"{FLAGS.sample_filename}.pickle"), "wb") as f:
   pickle.dump(sample, f)
 
 
