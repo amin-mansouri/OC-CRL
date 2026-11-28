@@ -16,7 +16,7 @@ python kubric/sparse_clevr_generator.py --help
 python - <<'PY'
 from hydra import compose, initialize
 
-with initialize(version_base="1.1", config_path="configs"):
+with initialize(version_base="1.3", config_path="configs"):
     cfg = compose(config_name="train_root", overrides=[
         "model=inertia_balls_slot_attention_ae",
         "model/encoder/slot_attention=mesh",
