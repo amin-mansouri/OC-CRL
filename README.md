@@ -76,11 +76,11 @@ The [inertia-balls data module](src/datamodule/inertia_balls_datamodule.py) rend
 
 Set `datamodule.sparsity_degree=1`, the object count through `datamodule.n_balls`, and the property set through `datamodule.dataset.properties_list`. Use `datamodule.dataset.injective=False` for interchangeable objects. The ordered ResNet control uses `injective=True` and an `injective_property` outside the targets to give the renderer consistent object identities. For an `x,y` target, color can serve as this identifier.
 
-Appendix F.6 describes 1,000 training pairs per target property and 1,000 pairs each for validation and test. In the released on-the-fly data path, `valid_dataset` aliases `test_dataset`. Prepare independent held-out splits before using both for model selection and final reporting.
+Appendix F.6 describes 1,000 training pairs per target property and 1,000 pairs each for validation and test. The release’s generation step writes the same data to the validation and test caches. During Lightning setup, the validation loader is then pointed at the training dataset. To reproduce independent validation and test splits, supply a distinct validation cache and update `InertiaBallsDataModule.setup` to preserve it.
 
 ### 3D shapes (Sparse CLEVR)
 
-Use the [vendored Kubric tooling](kubric/) and the [experiment worker](kubric/examples/sparse_clevr_worker.py). The worker renders 64 × 64 scenes and writes numbered pair records at `output/<object count>/<subdirectory>/<five-digit ID>.pickle`, alongside image, segmentation, depth, and Blender files. The [Sparse CLEVR loader](src/datamodule/sparse_clevr_dataset.py) reads the pickle records, starting at `datamodule.start_idx.<split>` for up to `datamodule.num_samples.<split>` records. Set `datamodule.data_dir` to the folder that directly contains those files. Check the usable count after loading because the loader can skip missing or invalid examples.
+Use the [vendored Kubric tooling](kubric/) and the [experiment worker](kubric/examples/sparse_clevr_worker.py). The worker renders 64 × 64 scenes and writes numbered pair records at `output/<object count>/<subdirectory>/<five-digit ID>.pickle`, alongside image, segmentation, depth, and Blender files. The [Sparse CLEVR loader](src/datamodule/sparse_clevr_dataset.py) reads the pickle records, starting at `datamodule.start_idx.<split>` for up to `datamodule.num_samples.<split>` records. Set `datamodule.data_dir` to the folder that directly contains those files. For raw worker records, set `datamodule.load_dataset=False datamodule.save_dataset=True`. This reads the numbered pickles and writes split-level `.pt` caches in the same directory. To use the caches on later runs, reverse both flags. Check the usable counts because the loader can skip missing or invalid examples.
 
 The checked-in [batch generator](kubric/sparse_clevr_generator.py) launches the worker through Singularity and expects `kubruntu_latest.sif` in the Kubric working directory. The worker hard-codes its output root and default asset manifest under `/home/user/kubric`. Bind the checkout at that path or adapt both paths. The archived worker's list arguments also need repair before the launcher can be used: `argparse` converts the lists before the worker passes them to `ast.literal_eval`. Treat the following as a recipe for the adapted renderer.
 
@@ -111,7 +111,9 @@ common=(
   "datamodule.data_dir=$data_dir"
   datamodule.n_balls=2 datamodule.sparsity_degree=1
   'datamodule.dataset.properties_list=["x","y"]' datamodule.dataset.z_dim=2
-  datamodule.batch_size=64 model.encoder.resolution_dim=128
+  datamodule.num_samples.train=2000 datamodule.num_samples.valid=1000
+  datamodule.num_samples.test=1000 datamodule.batch_size=64
+  model.encoder.resolution_dim=128
   model.encoder.decoder_init_res_dim=8 model.encoder.slot_size=64
   model/optimizer=adamw model.optimizer.lr=0.0002
   '~callbacks.visualization_callback' '~callbacks.early_stopping'
@@ -141,7 +143,7 @@ python run_training.py model=inertia_balls_saae_contrastive_recons "${common[@]}
 
 The released model distinguishes a known offset (`known_mechanism=True`), an unknown magnitude with a known changed coordinate (`known_mechanism=False known_action=True`), and a search over candidate coordinates (`known_action=False` with an unknown mechanism). In the signed unknown-magnitude setting, the loss substitutes signed steps of magnitude 0.1. The 2D script rows explore different loss weights. The example above uses the reconstruction-to-latent weighting reported in Appendix F.5. The figure sweep recipes are near the end of the 2D script.
 
-For the 3D variants, switch to `datamodule=sparse_clevr` and use its default dataset group. Set the absolute render path and the split indices and sample counts for the generated records. Set `model.encoder.resolution_dim=64 model.encoder.decoder_init_res_dim=4 model.encoder.n_channels=4` for the worker’s RGBA samples and keep the latent dimensions and target lists aligned. The paper reports batch size 128 for 3D and 64 for 2D in SA-MESH pretraining. For the vector baseline see the `inertia_balls_cnn_encoder` rows in the 2D script. The reconstruction-only model implements the random projection, PCA, and supervised linear-regression probes used in the paper.
+For the 3D variants, switch to `datamodule=sparse_clevr` and use its default dataset group. Set the absolute render path, the raw-record or cache flags described above, and the split indices and sample counts for the generated records. Set `model.encoder.resolution_dim=64 model.encoder.decoder_init_res_dim=4 model.encoder.n_channels=4` for the worker’s RGBA samples and keep the latent dimensions and target lists aligned. The paper reports batch size 128 for 3D and 64 for 2D in SA-MESH pretraining. For the vector baseline see the `inertia_balls_cnn_encoder` rows in the 2D script. The reconstruction-only model implements the random projection, PCA, and supervised linear-regression probes used in the paper.
 
 ## Evaluation and outputs
 
