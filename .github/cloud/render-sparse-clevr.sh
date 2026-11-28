@@ -14,7 +14,8 @@ if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
           --volume "$kubric:/home/user/kubric:ro" --volume "$output:/data"
           --workdir /home/user/kubric "$image")
 elif command -v apptainer >/dev/null; then
-  runner=(apptainer exec --cleanenv --env PYTHONPATH=/home/user/kubric,OMP_NUM_THREADS=2
+  runner=(apptainer exec --cleanenv --no-home
+          --env HOME=/tmp,PYTHONPATH=/home/user/kubric,PYTHONNOUSERSITE=1,OMP_NUM_THREADS=2
           --bind "$kubric:/home/user/kubric:ro,$output:/data"
           --pwd /home/user/kubric "${OC_CRL_KUBRUNTU_IMAGE:-docker://$image}")
 else
