@@ -1,0 +1,150 @@
+name: OC-CRL data generation preflight
+on:
+  push:
+    branches: [test/integration-data-generation]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+      - name: Render a paper-style Sparse CLEVR pair
+        run: |
+          set -euxo pipefail
+          bash scripts/render-paper-sparse-clevr.sh "$RUNNER_TEMP/oc-crl-3d" 3
+          for id in 00000 00001 00002; do
+            test -s "$RUNNER_TEMP/oc-crl-3d/4/xyclp/$id.pickle"
+            file "$RUNNER_TEMP/oc-crl-3d/4/xyclp/${id}_1.png"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-clevr-renderer-preflight
+          path: |
+            ${{ runner.temp }}/oc-crl-3d/**/*.pickle
+            ${{ runner.temp }}/oc-crl-3d/**/*.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Run the legacy batch CLI with the pinned renderer
+        working-directory: kubric
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/test-bin" output
+          cat > "$RUNNER_TEMP/test-bin/singularity" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          [[ $1 == exec && $2 == --nv && $3 == kubruntu_latest.sif ]]
+          shift 3
+          exec docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --env PYTHONPATH=/home/user/kubric --env OMP_NUM_THREADS=2 \
+            --volume "$PWD:/home/user/kubric:ro" --volume "$PWD/output:/home/user/kubric/output" \
+            --workdir /home/user/kubric \
+            kubricdockerhub/kubruntu@sha256:a4152c8066ffbd7bd303e4ea79c3ce250f190368cb07479fb6763308f165a17f "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/test-bin/singularity"
+          export PATH="$RUNNER_TEMP/test-bin:$PATH"
+          python3 sparse_clevr_generator.py --num_samples 1 --start_id 0 --max_workers 1 \
+            --subdirectory 'test pair' --properties_list "['x', 'y']" \
+            --fixed_properties_list "['c', 'l', 'p']" --CLEVR_OBJECTS "['cube']"
+          test -s 'output/2/test pair/00000.pickle'
+  generate-2d:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+      PYGAME_HIDE_SUPPORT_PROMPT: '1'
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Check 2D generation and disjoint holdouts
+        run: |
+          python -m pip install 'torch==2.13.0' 'torchvision==0.28.0' --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
+          python -m pip check
+          python - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+
+          from hydra import compose, initialize
+          from hydra.utils import instantiate
+          from pytorch_lightning import seed_everything
+          import torch
+          from src.utils import hydra_custom_resolvers
+
+          data_dir = Path(os.environ["RUNNER_TEMP"]) / "oc-crl-2d"
+          sizes = {"train": 32, "valid": 24, "test": 24}
+          seed_everything(1234)
+          with initialize(version_base="1.3", config_path="configs"):
+              cfg = compose(config_name="train_root", overrides=[
+                  "datamodule.n_balls=4", "datamodule.sparsity_degree=1",
+                  "datamodule.dataset.z_dim=5", "datamodule.dataset.properties_list=[x,y,c,l,p]",
+                  f"datamodule.data_dir={data_dir}", "datamodule.num_workers=0",
+                  *[f"datamodule.num_samples.{split}={count}" for split, count in sizes.items()],
+              ])
+              data = instantiate(cfg.datamodule, _recursive_=False)
+              data.prepare_data()
+              data.setup("fit")
+          seen = set()
+          for split, count in sizes.items():
+              cached = torch.load(data_dir / f"{split}_dataset_xyclp_{count}.pt", weights_only=False)
+              assert len(cached) == count, (split, len(cached), count)
+              hashes = set()
+              for sample in cached:
+                  before, after = sample["images"]
+                  assert before.shape == after.shape == (3, 128, 128)
+                  assert not torch.equal(before, after)
+                  hashes.add(hashlib.sha256(before.numpy().tobytes() + after.numpy().tobytes()).digest())
+              assert len(hashes) == count
+              assert not hashes.intersection(seen), f"Duplicate pairs in {split}"
+              seen.update(hashes)
+              print(f"{split}: {count} distinct 128×128 pairs")
+          PY
+  load-rendered-3d:
+    runs-on: ubuntu-24.04
+    needs: render
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+      - uses: actions/download-artifact@v4
+        with:
+          name: sparse-clevr-renderer-preflight
+          path: rendered
+      - name: Validate rendered records with the training loader
+        run: |
+          python -m pip install 'torch==2.13.0' 'torchvision==0.28.0' --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
+          python - <<'PY'
+          from pathlib import Path
+          import numpy as np
+          import torch
+          from torchvision.transforms import ToTensor
+          from src.datamodule.sparse_clevr_dataset import SparseClevr
+
+          directory = next(Path('rendered').rglob('00000.pickle')).parent
+          dataset = SparseClevr(
+              data_dir=str(directory), start_idx=0, num_samples=3, n_objects=4,
+              properties_list=['x', 'y', 'c', 'l', 'p'], z_dim=5, transform=ToTensor(),
+          )
+          assert len(dataset) == 3, len(dataset)
+          for sample in dataset:
+              before, after = sample['images']
+              assert before.shape == after.shape == (4, 64, 64)
+              assert not torch.equal(before, after)
+              pre, post = sample['latents']
+              assert pre.size == post.size == 20
+              assert np.count_nonzero(~np.isclose(pre, post, atol=1e-6)) == 1
+              assert torch.count_nonzero(sample['matrices'][1]).item() == 1
+          print('Training loader accepted 3 rendered Sparse CLEVR pairs with exactly one changed target per pair.')
+          PY
