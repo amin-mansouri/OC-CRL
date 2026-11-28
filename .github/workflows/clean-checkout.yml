@@ -1,0 +1,77 @@
+name: Cloud training and evaluation
+on:
+  push:
+    branches: [fix/clean-checkout]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      MPLBACKEND: Agg
+      SDL_AUDIODRIVER: dummy
+      SDL_VIDEODRIVER: dummy
+      WANDB_MODE: offline
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      PYGAME_HIDE_SUPPORT_PROMPT: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install 'torch==2.13.0' 'torchvision==0.28.0' --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Train reconstruction and joint models, then evaluate
+        shell: bash
+        run: |
+          set -euxo pipefail
+          smoke="$RUNNER_TEMP/oc-crl"
+          dataset=(
+            datamodule.n_balls=2 datamodule.sparsity_degree=1
+            'datamodule.dataset.properties_list=[x,y]' datamodule.dataset.z_dim=2
+            datamodule.num_samples.train=8 datamodule.num_samples.valid=8 datamodule.num_samples.test=8
+            datamodule.batch_size=4 datamodule.num_workers=0 "datamodule.data_dir=$smoke/data"
+          )
+          runtime=(
+            print_config=False seed=1234 trainer.accelerator=cpu trainer.devices=1
+            trainer.enable_progress_bar=False trainer.enable_model_summary=False
+            trainer.log_every_n_steps=1 '~logger'
+          )
+          train=(
+            trainer.max_epochs=1 trainer.num_sanity_val_steps=0 trainer.val_check_interval=1.0
+            '~callbacks.visualization_callback' '~callbacks.learning_rate_monitor' '~callbacks.early_stopping'
+            callbacks.model_checkpoint.every_n_train_steps=0
+            callbacks.model_checkpoint.save_on_train_epoch_end=True
+            callbacks.model_checkpoint.filename=epoch
+            model.encoder.resolution_dim=128 model.encoder.decoder_init_res_dim=8
+            model.encoder.slot_size=8 '~model/additional_logger'
+          )
+          python run_training.py "${dataset[@]}" "${runtime[@]}" "${train[@]}" \
+            model=inertia_balls_slot_attention_ae "hydra.run.dir=$smoke/pretrain"
+          test -s "$smoke/pretrain/checkpoints/last.ckpt"
+          python run_training.py "${dataset[@]}" "${runtime[@]}" "${train[@]}" \
+            callbacks=default model=inertia_balls_saae_contrastive_recons \
+            datamodule.load_dataset=True datamodule.save_dataset=False \
+            model.z_dim=2 model.disentangle_z_dim=2 model.latent_matching=argmin \
+            model.ball_matching=True model.double_matching=False model.use_all_balls_mcc=True \
+            model.known_action=True model.known_mechanism=False model.pair_recons=True \
+            "model.pl_model_ckpt_path=$smoke/pretrain/checkpoints/last.ckpt" \
+            "hydra.run.dir=$smoke/joint"
+          test -s "$smoke/joint/checkpoints/last.ckpt"
+          sha256sum "$smoke/joint/checkpoints/last.ckpt" > "$smoke/joint.sha256"
+          python run_evaluation.py "${dataset[@]}" "${runtime[@]}" \
+            '~callbacks' '~model/additional_logger' model.z_dim=2 \
+            datamodule.load_dataset=True datamodule.save_dataset=False \
+            "ckpt_path=$smoke/joint/checkpoints/last.ckpt" "hydra.run.dir=$smoke/evaluation" \
+            | tee "$smoke/evaluation.log"
+          grep -q 'Permutation_Disentanglement' "$smoke/evaluation.log"
+          grep -q 'test_reconstruction_loss' "$smoke/evaluation.log"
+          sha256sum --check "$smoke/joint.sha256"
