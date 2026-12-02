@@ -10,7 +10,7 @@ matplotlib==3.10.3
 munkres==1.1.4
 numpy==1.26.4
 omegaconf==2.3.0
-Pillow==12.3.0
+Pillow==13.0.0
 PuLP==3.2.1
 pygame==2.6.1
 pytorch-lightning==2.6.6
